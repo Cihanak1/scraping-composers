@@ -51,6 +51,7 @@ import logging
 import re
 from collections.abc import Container, Iterator
 from dataclasses import dataclass, replace
+from datetime import date
 
 from composer_schema.kinds import looks_like_ensemble
 
@@ -218,8 +219,13 @@ def _credits(body: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
 def _concert(body: str, titles: Container[str]) -> Concert | None:
     attributes = {key: html.unescape(value) for key, value in _ATTR.findall(body)}
     link = _LINK.search(body)
-    date = attributes.get("date")
-    if link is None or not date:
+    concert_date = attributes.get("date", "").strip()
+    if link is None or not concert_date:
+        return None
+    try:
+        if date.fromisoformat(concert_date).isoformat() != concert_date:
+            return None
+    except ValueError:
         return None
     href = html.unescape(link.group(1))
     identifier = _CONCERT_ID.search(href)
@@ -239,7 +245,7 @@ def _concert(body: str, titles: Container[str]) -> Concert | None:
         url=BASE_URL + href if href.startswith("/") else href,
         title=attributes.get("title", "").strip(),
         subtitle=_find(_SUBTITLE, body),
-        date=date.strip(),
+        date=concert_date,
         time=_find(_TIME, body),
         venue=_find(_VENUE, body),
         location=attributes.get("location", "").strip() or None,
